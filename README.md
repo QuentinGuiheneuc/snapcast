@@ -130,6 +130,25 @@ Parameters are appended to the player name, e.g. `--player alsa:buffer_time=100`
 For some audio backends you can configure the PCM device using the `-s` or `--soundcard` parameter, the device is chosen by index or name. Available PCM devices can be listed with `-l` or `--list`  
 If you are running MPD and Shairport-sync into a soundcard that only supports 48000 sample rate, you can use `--sampleformat <arg>` and the snapclient will resample the audio from shairport-sync, for example, which is 44100 (i.e.  `--sampleformat 48000:16:*`)
 
+#### Channel mapping
+
+A client can play a subset of the channels of a multichannel stream using the `--channelmap` parameter: a comma separated list of stream channel indices (0-based). The client's PCM device is opened with as many channels as listed and output channel `<i>` plays the `<i>`-th listed stream channel. This turns a single multichannel stream (e.g. from a multichannel soundcard or a DSP) into independent zones, one per client:
+
+```shell
+# The server captures a 24 channel stream:
+#   source = pipe:///tmp/snapfifo?name=Multiroom&codec=pcm&sampleformat=48000:16:24
+# Note: use codec=pcm or codec=ogg for streams with more than 8 channels, flac supports up to 8
+
+# This client plays stream channels 6 and 7 on its stereo device:
+snapclient --soundcard "MyCard" --channelmap 6,7 tcp://192.168.1.1
+
+# Several instances can run on the same host, each one feeding another device:
+snapclient -i 1 --soundcard "Zone 1" --channelmap 0,1 tcp://192.168.1.1
+snapclient -i 2 --soundcard "Zone 2" --channelmap 2,3 tcp://192.168.1.1
+```
+
+The channel map can also be set per client at runtime, without restarting the client, using the [Client.SetChannelMap](doc/json_rpc_api/control.md#clientsetchannelmap) JSON-RPC command. The server persists the map and re-applies it when the client reconnects; it takes precedence over the client's `--channelmap` command line parameter.
+
 ## Test
 
 You can test your installation by copying random data into the server's fifo file
@@ -163,6 +182,7 @@ Snapcast can be controlled using a [JSON-RPC API](doc/json_rpc_api/control.md) o
 - Mute clients
 - Rename clients
 - Assign a client to a stream
+- Set client's channel map
 - Manage groups
 - ...
 
