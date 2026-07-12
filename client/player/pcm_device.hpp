@@ -19,6 +19,7 @@
 #pragma once
 
 // standard headers
+#include <cstdint>
 #include <string>
 
 namespace player
@@ -42,6 +43,12 @@ struct PcmDevice
     std::string name;
     /// device description
     std::string description;
+    /// sample rate of the device, 0 if unknown
+    uint32_t rate{0};
+    /// bit depth of the device, 0 if unknown
+    uint16_t bits{0};
+    /// number of channels of the device, 0 if unknown
+    uint16_t channels{0};
 };
 
 } // namespace player

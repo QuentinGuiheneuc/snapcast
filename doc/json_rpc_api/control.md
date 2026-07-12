@@ -276,6 +276,8 @@ Some requests might return more specific json error messages.
 
 Set the client's channel map: output channel `i` of the client's sound device plays stream channel `channel_map[i]` (0-based). The client's device is opened with as many channels as listed. An empty array clears the map: the client plays all stream channels unchanged (or applies its local `--channelmap` command line option, if set). The channel map is applied by the client without reconnecting, but the audio device is reopened, causing a short interruption.
 
+The audio device of a client (and the number of channels it accepts, if reported by the client) is shown in the `device` object of the client in [Server.GetStatus](#servergetstatus), e.g. `"device":{"bits":24,"channels":8,"description":"Film 7.1 (ASIOVADPRO Driver)","name":"{0.0.0.00000000}.{...}","rate":48000}`.
+
 #### Request
 
 ```json

@@ -152,6 +152,9 @@ inline PcmDevice convertToDevice(int idx, IMMDevicePtr& device)
         (deviceFormat.blob.cbSize >= sizeof(WAVEFORMATEX)))
     {
         const auto* format = reinterpret_cast<const WAVEFORMATEX*>(deviceFormat.blob.pBlobData);
+        desc.rate = format->nSamplesPerSec;
+        desc.bits = format->wBitsPerSample;
+        desc.channels = format->nChannels;
         desc.description += " - sampleformat: " + std::to_string(format->nSamplesPerSec) + ":" + std::to_string(format->wBitsPerSample) + ":" +
                             std::to_string(format->nChannels);
     }
