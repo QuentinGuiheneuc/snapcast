@@ -34,6 +34,7 @@
 // standard headers
 #include <atomic>
 #include <memory>
+#include <vector>
 
 
 
@@ -46,7 +47,11 @@ class Stream
 {
 public:
     /// c'tor
-    Stream(const SampleFormat& in_format, const SampleFormat& out_format);
+    /// @param in_format the sample format of the stream, as received from the server
+    /// @param out_format the sample format of the player (rate and bits, channels must be 0)
+    /// @param channel_map map of stream channels to output channels: output channel "i" plays
+    ///        stream channel "channel_map[i]". Empty: play all stream channels unchanged.
+    Stream(const SampleFormat& in_format, const SampleFormat& out_format, std::vector<uint16_t> channel_map = {});
     /// d'tor
     virtual ~Stream() = default;
 
@@ -107,8 +112,14 @@ private:
     void resetBuffers();
     void setRealSampleRate(double sampleRate);
 
+    /// Extract the channels in "channel_map_" from @p chunk
+    /// @return a chunk in "format_" with "channel_map_.size()" channels
+    std::shared_ptr<msg::PcmChunk> mapChannels(const std::shared_ptr<msg::PcmChunk>& chunk) const;
+
     SampleFormat format_;
     SampleFormat in_format_;
+    /// Stream channel to output channel mapping, empty if unused
+    std::vector<uint16_t> channel_map_;
 
     Queue<std::shared_ptr<msg::PcmChunk>> chunks_;
     DoubleBuffer<chronos::usec::rep> miniBuffer_;

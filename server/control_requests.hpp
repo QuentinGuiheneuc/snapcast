@@ -251,6 +251,17 @@ public:
 };
 
 
+/// Base for "Client.SetChannelMap" requests
+class ClientSetChannelMapRequest : public ClientRequest
+{
+public:
+    /// c'tor
+    explicit ClientSetChannelMapRequest(const Server& server);
+    void execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response) override;
+    Description description() const override;
+};
+
+
 
 /// Base for "Group." requests
 class GroupRequest : public Request

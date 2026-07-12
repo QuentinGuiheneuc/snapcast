@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <vector>
 #ifndef WINDOWS
 #include <csignal>
@@ -191,6 +192,11 @@ int main(int argc, char** argv)
         op.add<Value<string>>("s", "soundcard", "Index or name of the PCM device", pcm_device, &pcm_device);
 #endif
         op.add<Value<int>>("", "latency", "Latency of the PCM device", 0, &settings.player.latency);
+        auto channel_map_opt = op.add<Value<string>>("", "channelmap",
+                                                     "Play only the given stream channels: comma separated list of stream channel indices (0-based). "
+                                                     "The PCM device is opened with as many channels as listed, output channel <i> plays the <i>-th listed "
+                                                     "stream channel, e.g. \"6,7\" plays stream channels 6 and 7 on a stereo device",
+                                                     "");
 #ifdef HAS_SOXR
         auto sample_format = op.add<Value<string>>("", "sampleformat", "Resample audio stream to <rate>:<bits>:<channels>", "");
 #endif
@@ -481,6 +487,30 @@ int main(int argc, char** argv)
                 throw SnapException("sampleformat bits must be 16, 24, 32, * (= same as the source)");
         }
 #endif
+
+        if (channel_map_opt->is_set())
+        {
+            // Allow surrounding brackets and whitespace: "[6, 7]"
+            string channel_map = channel_map_opt->value();
+            channel_map.erase(std::remove_if(channel_map.begin(), channel_map.end(), [](char c) { return (c == '[') || (c == ']') || (c == ' '); }),
+                              channel_map.end());
+            for (const auto& channel : utils::string::split(channel_map, ','))
+            {
+                int channel_idx = -1;
+                try
+                {
+                    channel_idx = cpt::stoi(channel);
+                }
+                catch (...)
+                {
+                }
+                if ((channel_idx < 0) || (channel_idx > std::numeric_limits<uint16_t>::max()))
+                    throw SnapException("Invalid channel map entry: '" + channel + "' - must be a comma separated list of stream channel indices (0-based)");
+                settings.player.channel_map.push_back(static_cast<uint16_t>(channel_idx));
+            }
+            if (settings.player.channel_map.empty())
+                throw SnapException("Channel map must not be empty");
+        }
 
 #if defined(HAS_OBOE) || defined(HAS_WASAPI)
         settings.player.sharing_mode = (sharing_mode->value() == "exclusive") ? ClientSettings::SharingMode::exclusive : ClientSettings::SharingMode::shared;

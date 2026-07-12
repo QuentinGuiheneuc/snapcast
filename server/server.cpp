@@ -369,6 +369,7 @@ void Server::onMessageReceived(const std::shared_ptr<StreamSession>& streamSessi
         serverSettings->setVolume(client->config.volume.percent);
         serverSettings->setMuted(client->config.volume.muted || group->muted);
         serverSettings->setLatency(client->config.latency);
+        serverSettings->setChannelMap(client->config.channel_map);
         serverSettings->setBufferMs(settings_.stream.bufferMs);
         serverSettings->refersTo = helloMsg.id;
         streamSession->send(serverSettings);

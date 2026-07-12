@@ -32,6 +32,7 @@
 // standard headers
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <tuple>
 #include <vector>
@@ -107,6 +108,7 @@ ControlRequestFactory::ControlRequestFactory(const Server& server)
     add_request(std::make_shared<ClientSetVolumeRequest>(server));
     add_request(std::make_shared<ClientSetLatencyRequest>(server));
     add_request(std::make_shared<ClientSetNameRequest>(server));
+    add_request(std::make_shared<ClientSetChannelMapRequest>(server));
 
     // Group requests
     add_request(std::make_shared<GroupGetStatusRequest>(server));
@@ -181,6 +183,7 @@ void ClientRequest::updateClient(const jsonrpcpp::request_ptr& request)
         GroupPtr group = Config::instance().getGroupFromClient(clientInfo);
         serverSettings->setMuted(clientInfo->config.volume.muted || group->muted);
         serverSettings->setLatency(clientInfo->config.latency);
+        serverSettings->setChannelMap(clientInfo->config.channel_map);
         session->send(serverSettings);
     }
 }
@@ -318,6 +321,52 @@ Request::Description ClientSetNameRequest::description() const
 }
 
 
+
+ClientSetChannelMapRequest::ClientSetChannelMapRequest(const Server& server) : ClientRequest(server, "Client.SetChannelMap")
+{
+}
+
+void ClientSetChannelMapRequest::execute(const jsonrpcpp::request_ptr& request, AuthInfo& authinfo, const OnResponse& on_response)
+{
+    // clang-format off
+    // Request:      {"id":9,"jsonrpc":"2.0","method":"Client.SetChannelMap","params":{"id":"00:21:6a:7d:74:fc","channel_map":[6,7]}}
+    // Response:     {"id":9,"jsonrpc":"2.0","result":{"channel_map":[6,7]}}
+    // Notification: {"jsonrpc":"2.0","method":"Client.OnChannelMapChanged","params":{"id":"00:21:6a:7d:74:fc","channel_map":[6,7]}}
+    // clang-format on
+
+    checkParams(request, {"channel_map"});
+
+    std::ignore = authinfo;
+    Json jchannel_map = request->params().get("channel_map");
+    if (!jchannel_map.is_array())
+        throw jsonrpcpp::InvalidParamsException("Parameter 'channel_map' must be an array of stream channel indices (0-based)", request->id());
+    std::vector<uint16_t> channel_map;
+    for (const auto& jchannel : jchannel_map)
+    {
+        if (!jchannel.is_number_unsigned() || (jchannel.get<uint64_t>() > std::numeric_limits<uint16_t>::max()))
+            throw jsonrpcpp::InvalidParamsException("Channel map entry '" + jchannel.dump() + "' must be a stream channel index (0-based)", request->id());
+        channel_map.push_back(jchannel.get<uint16_t>());
+    }
+
+    auto client_info = getClient(request);
+    client_info->config.channel_map = std::move(channel_map);
+    Json result;
+    result["channel_map"] = client_info->config.channel_map;
+
+    auto response = std::make_shared<jsonrpcpp::Response>(*request, result);
+    auto notification = std::make_shared<jsonrpcpp::Notification>(
+        "Client.OnChannelMapChanged", jsonrpcpp::Parameter("id", client_info->id, "channel_map", Json(client_info->config.channel_map)));
+    on_response(std::move(response), std::move(notification));
+    updateClient(request);
+}
+
+Request::Description ClientSetChannelMapRequest::description() const
+{
+    return {"Set the client's channel map: output channel <i> plays stream channel <channel_map[i]> (0-based). Empty array: play all stream channels",
+            {{"id", Description::Type::string, "client id"}, {"channel_map", Description::Type::array, "list of stream channel indices (0-based)"}}};
+}
+
+
 ///////////////////////////////////////// Group requests //////////////////////////////////////////
 
 
@@ -426,6 +475,7 @@ void GroupSetMuteRequest::execute(const jsonrpcpp::request_ptr& request, AuthInf
             GroupPtr group = Config::instance().getGroupFromClient(client);
             serverSettings->setMuted(client->config.volume.muted || group->muted);
             serverSettings->setLatency(client->config.latency);
+            serverSettings->setChannelMap(client->config.channel_map);
             session->send(serverSettings);
         }
     }
