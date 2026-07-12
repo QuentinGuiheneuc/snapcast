@@ -145,6 +145,18 @@ inline PcmDevice convertToDevice(int idx, IMMDevicePtr& device)
     desc.name = utf8_encode(id);
     desc.description = utf8_encode(deviceName.pwszVal);
 
+    // Append the device's audio engine format (shared mode mix format) as "rate:bits:channels"
+    PROPVARIANT deviceFormat;
+    PropVariantInit(&deviceFormat);
+    if (SUCCEEDED(properties->GetValue(PKEY_AudioEngine_DeviceFormat, &deviceFormat)) && (deviceFormat.vt == VT_BLOB) &&
+        (deviceFormat.blob.cbSize >= sizeof(WAVEFORMATEX)))
+    {
+        const auto* format = reinterpret_cast<const WAVEFORMATEX*>(deviceFormat.blob.pBlobData);
+        desc.description += " - sampleformat: " + std::to_string(format->nSamplesPerSec) + ":" + std::to_string(format->wBitsPerSample) + ":" +
+                            std::to_string(format->nChannels);
+    }
+    PropVariantClear(&deviceFormat);
+
     CoTaskMemFree(id);
 
     return desc;
