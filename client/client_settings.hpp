@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 
 /// Snapclient settings
@@ -102,6 +103,10 @@ struct ClientSettings
         player::PcmDevice pcm_device;
         /// Sampleformat to be uses, i.e. 48000:16:2
         SampleFormat sample_format;
+        /// Map of stream channels to output channels: the device is opened with
+        /// channel_map.size() channels and output channel "i" plays stream channel "channel_map[i]".
+        /// Empty: play all stream channels unchanged.
+        std::vector<uint16_t> channel_map;
         /// The sharing mode
         SharingMode sharing_mode{SharingMode::unspecified};
         /// Mixer settings

@@ -21,6 +21,9 @@
 // local headers
 #include "json_message.hpp"
 
+// standard headers
+#include <vector>
+
 
 namespace msg
 {
@@ -65,6 +68,13 @@ public:
         return get("muted", false);
     }
 
+    /// @return the channel map: output channel <i> plays stream channel <channelMap[i]>.
+    /// Empty: play all stream channels unchanged
+    std::vector<uint16_t> getChannelMap()
+    {
+        return get("channelMap", std::vector<uint16_t>{});
+    }
+
 
     /// Set the end to end delay to @p buffer_ms [ms]
     void setBufferMs(int32_t buffer_ms)
@@ -88,6 +98,13 @@ public:
     void setMuted(bool muted)
     {
         msg["muted"] = muted;
+    }
+
+    /// Set the @p channel_map: output channel <i> plays stream channel <channel_map[i]>.
+    /// Empty: play all stream channels unchanged
+    void setChannelMap(const std::vector<uint16_t>& channel_map)
+    {
+        msg["channelMap"] = channel_map;
     }
 };
 

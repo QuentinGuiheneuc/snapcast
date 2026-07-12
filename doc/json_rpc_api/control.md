@@ -148,6 +148,7 @@ The Server JSON object contains a list of Groups and Streams. Every Group holds 
   * [Client.SetVolume](#clientsetvolume)
   * [Client.SetLatency](#clientsetlatency)
   * [Client.SetName](#clientsetname)
+  * [Client.SetChannelMap](#clientsetchannelmap)
 * Group
   * [Group.GetStatus](#groupgetstatus)
   * [Group.SetMute](#groupsetmute)
@@ -172,6 +173,7 @@ The Server JSON object contains a list of Groups and Streams. Every Group holds 
   * [Client.OnVolumeChanged](#clientonvolumechanged)
   * [Client.OnLatencyChanged](#clientonlatencychanged)
   * [Client.OnNameChanged](#clientonnamechanged)
+  * [Client.OnChannelMapChanged](#clientonchannelmapchanged)
 * Group
   * [Group.OnMute](#grouponmute)
   * [Group.OnStreamChanged](#grouponstreamchanged)
@@ -268,6 +270,28 @@ Some requests might return more specific json error messages.
 
 ```json
 {"jsonrpc":"2.0","method":"Client.OnNameChanged","params":{"id":"00:21:6a:7d:74:fc#2","name":"Laptop"}}
+```
+
+### Client.SetChannelMap
+
+Set the client's channel map: output channel `i` of the client's sound device plays stream channel `channel_map[i]` (0-based). The client's device is opened with as many channels as listed. An empty array clears the map: the client plays all stream channels unchanged (or applies its local `--channelmap` command line option, if set). The channel map is applied by the client without reconnecting, but the audio device is reopened, causing a short interruption.
+
+#### Request
+
+```json
+{"id":9,"jsonrpc":"2.0","method":"Client.SetChannelMap","params":{"id":"00:21:6a:7d:74:fc","channel_map":[6,7]}}
+```
+
+#### Response
+
+```json
+{"id":9,"jsonrpc":"2.0","result":{"channel_map":[6,7]}}
+```
+
+#### Notification
+
+```json
+{"jsonrpc":"2.0","method":"Client.OnChannelMapChanged","params":{"id":"00:21:6a:7d:74:fc","channel_map":[6,7]}}
 ```
 
 ### Group.GetStatus
@@ -556,6 +580,12 @@ The optional`controlscript` of the `streamUri` must be located in `[stream] plug
 
 ```json
 {"jsonrpc":"2.0","method":"Client.OnNameChanged","params":{"id":"00:21:6a:7d:74:fc#2","name":"Laptop"}}
+```
+
+### Client.OnChannelMapChanged
+
+```json
+{"jsonrpc":"2.0","method":"Client.OnChannelMapChanged","params":{"id":"00:21:6a:7d:74:fc","channel_map":[6,7]}}
 ```
 
 ### Group.OnMute

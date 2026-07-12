@@ -29,6 +29,7 @@
 // 3rd party headers
 
 // standard headers
+#include <vector>
 
 
 using namespace std::chrono_literals;
@@ -63,6 +64,10 @@ private:
     void getNextMessage();
     void sendTimeSyncMessage(int quick_syncs);
 
+    /// (Re-)create the decoder, stream and player from the current codec header ("headerChunk_"),
+    /// applying the active channel map (server provided or from the command line)
+    void initStreamAndPlayer();
+
     boost::asio::io_context& io_context_;
 #ifdef HAS_OPENSSL
     boost::asio::ssl::context ssl_context_;
@@ -76,4 +81,6 @@ private:
     std::unique_ptr<player::Player> player_;
     std::unique_ptr<msg::ServerSettings> serverSettings_;
     std::unique_ptr<msg::CodecHeader> headerChunk_;
+    /// Channel map received from the server, overrides the command line channel map if not empty
+    std::vector<uint16_t> server_channel_map_;
 };

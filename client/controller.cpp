@@ -220,111 +220,24 @@ void Controller::getNextMessage()
             serverSettings_ = msg::message_cast<msg::ServerSettings>(std::move(response));
             LOG(INFO, LOG_TAG) << "ServerSettings - buffer: " << serverSettings_->getBufferMs() << ", latency: " << serverSettings_->getLatency()
                                << ", volume: " << serverSettings_->getVolume() << ", muted: " << serverSettings_->isMuted() << "\n";
+            auto channel_map = serverSettings_->getChannelMap();
+            bool channel_map_changed = (channel_map != server_channel_map_);
+            server_channel_map_ = std::move(channel_map);
             if (stream_ && player_)
             {
                 player_->setVolume({serverSettings_->getVolume() / 100., serverSettings_->isMuted()});
                 stream_->setBufferLen(std::max(0, serverSettings_->getBufferMs() - serverSettings_->getLatency() - settings_.player.latency));
             }
+            if (channel_map_changed && headerChunk_ && stream_)
+            {
+                LOG(INFO, LOG_TAG) << "Channel map changed, reinitializing stream and player\n";
+                initStreamAndPlayer();
+            }
         }
         else if (response->type == message_type::kCodecHeader)
         {
             headerChunk_ = msg::message_cast<msg::CodecHeader>(std::move(response));
-            decoder_.reset(nullptr);
-            stream_ = nullptr;
-            player_.reset(nullptr);
-
-            if (headerChunk_->codec == "pcm")
-                decoder_ = make_unique<decoder::PcmDecoder>();
-#if defined(HAS_OGG) && (defined(HAS_TREMOR) || defined(HAS_VORBIS))
-            else if (headerChunk_->codec == "ogg")
-                decoder_ = make_unique<decoder::OggDecoder>();
-#endif
-#if defined(HAS_FLAC)
-            else if (headerChunk_->codec == "flac")
-                decoder_ = make_unique<decoder::FlacDecoder>();
-#endif
-#if defined(HAS_OPUS)
-            else if (headerChunk_->codec == "opus")
-                decoder_ = make_unique<decoder::OpusDecoder>();
-#endif
-            else if (headerChunk_->codec == "null")
-                decoder_ = make_unique<decoder::NullDecoder>();
-            else
-                throw SnapException("codec not supported: \"" + headerChunk_->codec + "\"");
-
-            sampleFormat_ = decoder_->setHeader(headerChunk_.get());
-            LOG(INFO, LOG_TAG) << "Codec: " << headerChunk_->codec << ", sampleformat: " << sampleFormat_.toString() << "\n";
-
-            stream_ = make_shared<Stream>(sampleFormat_, settings_.player.sample_format);
-            stream_->setBufferLen(std::max(0, serverSettings_->getBufferMs() - serverSettings_->getLatency() - settings_.player.latency));
-
-#ifdef HAS_ALSA
-            if (!player_)
-                player_ = createPlayer<AlsaPlayer>(settings_.player, player::ALSA);
-#endif
-#ifdef HAS_PULSE
-            if (!player_)
-                player_ = createPlayer<PulsePlayer>(settings_.player, player::PULSE);
-#endif
-#ifdef HAS_OBOE
-            if (!player_)
-                player_ = createPlayer<OboePlayer>(settings_.player, player::OBOE);
-#endif
-#ifdef HAS_OPENSL
-            if (!player_)
-                player_ = createPlayer<OpenslPlayer>(settings_.player, player::OPENSL);
-#endif
-#ifdef HAS_COREAUDIO
-            if (!player_)
-                player_ = createPlayer<CoreAudioPlayer>(settings_.player, player::COREAUDIO);
-#endif
-#ifdef HAS_WASAPI
-            if (!player_)
-                player_ = createPlayer<WASAPIPlayer>(settings_.player, player::WASAPI);
-#endif
-#ifdef HAS_PIPEWIRE
-            if (!player_)
-                player_ = createPlayer<PipeWirePlayer>(settings_.player, player::PIPEWIRE);
-#endif
-#ifdef HAS_SDL2
-            if (!player_)
-                player_ = createPlayer<Sdl2Player>(settings_.player, player::SDL2);
-#endif
-
-            if (!player_ && (settings_.player.player_name == player::FILE))
-                player_ = createPlayer<FilePlayer>(settings_.player, player::FILE);
-
-            if (!player_)
-                throw SnapException("No audio player support" + (settings_.player.player_name.empty() ? "" : " for: " + settings_.player.player_name));
-
-            player_->setVolumeCallback([this](const Player::Volume& volume)
-            {
-                // Cache the last volume and check if it really changed in the player's volume callback
-                static Player::Volume last_volume{-1, true};
-                if (volume != last_volume)
-                {
-                    last_volume = volume;
-                    auto info = std::make_shared<msg::ClientInfo>();
-                    info->setVolume(static_cast<uint16_t>(volume.volume * 100.));
-                    info->setMuted(volume.mute);
-                    clientConnection_->send(info, [this](const boost::system::error_code& ec)
-                    {
-                        if (ec)
-                        {
-                            LOG(ERROR, LOG_TAG) << "Failed to send client info, error: " << ec.message() << "\n";
-                            reconnect();
-                            return;
-                        }
-                    });
-                }
-            });
-            player_->start();
-            // Don't change the initial hardware mixer volume on the user's device.
-            // The player class will send the device's volume to the server instead
-            // if (settings_.player.mixer.mode != ClientSettings::Mixer::Mode::hardware)
-            // {
-            player_->setVolume({serverSettings_->getVolume() / 100., serverSettings_->isMuted()});
-            // }
+            initStreamAndPlayer();
         }
         else if (response->type == message_type::kError)
         {
@@ -337,6 +250,125 @@ void Controller::getNextMessage()
         }
         getNextMessage();
     });
+}
+
+
+void Controller::initStreamAndPlayer()
+{
+    decoder_.reset(nullptr);
+    stream_ = nullptr;
+    player_.reset(nullptr);
+
+    if (headerChunk_->codec == "pcm")
+        decoder_ = make_unique<decoder::PcmDecoder>();
+#if defined(HAS_OGG) && (defined(HAS_TREMOR) || defined(HAS_VORBIS))
+    else if (headerChunk_->codec == "ogg")
+        decoder_ = make_unique<decoder::OggDecoder>();
+#endif
+#if defined(HAS_FLAC)
+    else if (headerChunk_->codec == "flac")
+        decoder_ = make_unique<decoder::FlacDecoder>();
+#endif
+#if defined(HAS_OPUS)
+    else if (headerChunk_->codec == "opus")
+        decoder_ = make_unique<decoder::OpusDecoder>();
+#endif
+    else if (headerChunk_->codec == "null")
+        decoder_ = make_unique<decoder::NullDecoder>();
+    else
+        throw SnapException("codec not supported: \"" + headerChunk_->codec + "\"");
+
+    sampleFormat_ = decoder_->setHeader(headerChunk_.get());
+    LOG(INFO, LOG_TAG) << "Codec: " << headerChunk_->codec << ", sampleformat: " << sampleFormat_.toString() << "\n";
+
+    // The channel map received from the server overrides the command line channel map.
+    // Fall back to the command line map if the server map doesn't fit the stream.
+    auto channel_map = server_channel_map_;
+    for (auto channel : channel_map)
+    {
+        if (channel >= sampleFormat_.channels())
+        {
+            LOG(ERROR, LOG_TAG) << "Server channel map entry " << channel << " is out of range, the stream has " << sampleFormat_.channels()
+                                << " channels - ignoring the server channel map\n";
+            channel_map.clear();
+            break;
+        }
+    }
+    if (channel_map.empty())
+        channel_map = settings_.player.channel_map;
+    else
+        LOG(INFO, LOG_TAG) << "Using server channel map\n";
+
+    stream_ = make_shared<Stream>(sampleFormat_, settings_.player.sample_format, channel_map);
+    stream_->setBufferLen(std::max(0, serverSettings_->getBufferMs() - serverSettings_->getLatency() - settings_.player.latency));
+
+#ifdef HAS_ALSA
+    if (!player_)
+        player_ = createPlayer<AlsaPlayer>(settings_.player, player::ALSA);
+#endif
+#ifdef HAS_PULSE
+    if (!player_)
+        player_ = createPlayer<PulsePlayer>(settings_.player, player::PULSE);
+#endif
+#ifdef HAS_OBOE
+    if (!player_)
+        player_ = createPlayer<OboePlayer>(settings_.player, player::OBOE);
+#endif
+#ifdef HAS_OPENSL
+    if (!player_)
+        player_ = createPlayer<OpenslPlayer>(settings_.player, player::OPENSL);
+#endif
+#ifdef HAS_COREAUDIO
+    if (!player_)
+        player_ = createPlayer<CoreAudioPlayer>(settings_.player, player::COREAUDIO);
+#endif
+#ifdef HAS_WASAPI
+    if (!player_)
+        player_ = createPlayer<WASAPIPlayer>(settings_.player, player::WASAPI);
+#endif
+#ifdef HAS_PIPEWIRE
+    if (!player_)
+        player_ = createPlayer<PipeWirePlayer>(settings_.player, player::PIPEWIRE);
+#endif
+#ifdef HAS_SDL2
+    if (!player_)
+        player_ = createPlayer<Sdl2Player>(settings_.player, player::SDL2);
+#endif
+
+    if (!player_ && (settings_.player.player_name == player::FILE))
+        player_ = createPlayer<FilePlayer>(settings_.player, player::FILE);
+
+    if (!player_)
+        throw SnapException("No audio player support" + (settings_.player.player_name.empty() ? "" : " for: " + settings_.player.player_name));
+
+    player_->setVolumeCallback([this](const Player::Volume& volume)
+    {
+        // Cache the last volume and check if it really changed in the player's volume callback
+        static Player::Volume last_volume{-1, true};
+        if (volume != last_volume)
+        {
+            last_volume = volume;
+            auto info = std::make_shared<msg::ClientInfo>();
+            info->setVolume(static_cast<uint16_t>(volume.volume * 100.));
+            info->setMuted(volume.mute);
+            clientConnection_->send(info, [this](const boost::system::error_code& ec)
+            {
+                if (ec)
+                {
+                    LOG(ERROR, LOG_TAG) << "Failed to send client info, error: " << ec.message() << "\n";
+                    reconnect();
+                    return;
+                }
+            });
+        }
+    });
+    player_->start();
+    // Don't change the initial hardware mixer volume on the user's device.
+    // The player class will send the device's volume to the server instead
+    // if (settings_.player.mixer.mode != ClientSettings::Mixer::Mode::hardware)
+    // {
+    player_->setVolume({serverSettings_->getVolume() / 100., serverSettings_->isMuted()});
+    // }
 }
 
 
@@ -526,6 +558,7 @@ void Controller::worker()
                     serverSettings_ = msg::message_cast<msg::ServerSettings>(std::move(response));
                     LOG(INFO, LOG_TAG) << "ServerSettings - buffer: " << serverSettings_->getBufferMs() << ", latency: " << serverSettings_->getLatency()
                                        << ", volume: " << serverSettings_->getVolume() << ", muted: " << serverSettings_->isMuted() << "\n";
+                    server_channel_map_ = serverSettings_->getChannelMap();
 
                     // Do initial time sync with the server
                     sendTimeSyncMessage(50);

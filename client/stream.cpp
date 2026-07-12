@@ -45,9 +45,9 @@ static constexpr auto kCorrectionBegin = 100us;
 
 // #define LOG_LATENCIES
 
-Stream::Stream(const SampleFormat& in_format, const SampleFormat& out_format)
-    : in_format_(in_format), median_(0), shortMedian_(0), lastUpdate_(0), playedFrames_(0), correctAfterXFrames_(0), bufferMs_(cs::msec(500)), frame_delta_(0),
-      hard_sync_(true), time_cond_(1s)
+Stream::Stream(const SampleFormat& in_format, const SampleFormat& out_format, std::vector<uint16_t> channel_map)
+    : in_format_(in_format), channel_map_(std::move(channel_map)), median_(0), shortMedian_(0), lastUpdate_(0), playedFrames_(0), correctAfterXFrames_(0),
+      bufferMs_(cs::msec(500)), frame_delta_(0), hard_sync_(true), time_cond_(1s)
 {
     buffer_.setSize(500);
     shortBuffer_.setSize(100);
@@ -70,6 +70,19 @@ Stream::Stream(const SampleFormat& in_format, const SampleFormat& out_format)
     */
     // setRealSampleRate(format_.rate());
     resampler_ = std::make_unique<Resampler>(in_format_, format_);
+
+    if (!channel_map_.empty())
+    {
+        for (auto channel : channel_map_)
+        {
+            if (channel >= format_.channels())
+                throw SnapException("Channel map entry " + cpt::to_string(channel) + " is out of range, the stream has " +
+                                    cpt::to_string(format_.channels()) + " channels (0.." + cpt::to_string(format_.channels() - 1) + ")");
+        }
+        // The player is fed with the mapped channels only
+        format_.setFormat(format_.rate(), format_.bits(), static_cast<uint16_t>(channel_map_.size()));
+        LOG(INFO, LOG_TAG) << "Mapping " << in_format_.channels() << " stream channels to " << channel_map_.size() << " output channels\n";
+    }
 }
 
 
@@ -113,7 +126,9 @@ void Stream::addChunk(unique_ptr<msg::PcmChunk> chunk)
     if (age > 5s + bufferMs_.load())
         return;
 
-    auto resampled = resampler_->resample(std::move(chunk));
+    std::shared_ptr<msg::PcmChunk> resampled = resampler_->resample(std::move(chunk));
+    if (resampled && !channel_map_.empty())
+        resampled = mapChannels(resampled);
     if (resampled)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -137,6 +152,29 @@ void Stream::addChunk(unique_ptr<msg::PcmChunk> chunk)
 bool Stream::waitForChunk(const std::chrono::milliseconds& timeout) const
 {
     return chunks_.wait_for(timeout);
+}
+
+
+std::shared_ptr<msg::PcmChunk> Stream::mapChannels(const std::shared_ptr<msg::PcmChunk>& chunk) const
+{
+    auto mapped = std::make_shared<msg::PcmChunk>(format_, 0);
+    mapped->timestamp = chunk->timestamp;
+    const uint32_t frames = chunk->getFrameCount();
+    mapped->setFrameCount(frames);
+
+    const auto sample_size = format_.sampleSize();
+    const auto in_frame_size = chunk->format.frameSize();
+    const auto out_frame_size = format_.frameSize();
+    const char* src = chunk->payload;
+    char* dst = mapped->payload;
+    for (uint32_t frame = 0; frame < frames; ++frame)
+    {
+        for (size_t out_channel = 0; out_channel < channel_map_.size(); ++out_channel)
+            memcpy(dst + out_channel * sample_size, src + channel_map_[out_channel] * sample_size, sample_size);
+        src += in_frame_size;
+        dst += out_frame_size;
+    }
+    return mapped;
 }
 
 

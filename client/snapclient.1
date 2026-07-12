@@ -60,6 +60,9 @@ Index or name of the PCM device
 \fB--latency arg (=0)\fR
 Latency of the PCM device
 .TP
+\fB--channelmap arg\fR
+Play only the given stream channels: comma separated list of stream channel indices (0-based). The PCM device is opened with as many channels as listed, output channel <i> plays the <i>-th listed stream channel, e.g. "6,7" plays stream channels 6 and 7 on a stereo device
+.TP
 \fB--sampleformat arg\fR
 Resample audio stream to <rate>:<bits>:<channels>
 .TP
