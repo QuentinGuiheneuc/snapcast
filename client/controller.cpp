@@ -530,6 +530,14 @@ void Controller::worker()
             if (settings_.server.auth.has_value())
                 auth = msg::Hello::Auth{settings_.server.auth->scheme, settings_.server.auth->param};
             auto hello = std::make_shared<msg::Hello>(macAddress, settings_.host_id, settings_.instance, auth);
+            // Report the audio device to the server
+            msg::Hello::Device device;
+            device.name = settings_.player.pcm_device.name;
+            device.description = settings_.player.pcm_device.description;
+            device.rate = settings_.player.pcm_device.rate;
+            device.bits = settings_.player.pcm_device.bits;
+            device.channels = settings_.player.pcm_device.channels;
+            hello->setDevice(device);
             clientConnection_->sendRequest(hello, 2s, [this](const boost::system::error_code& ec, std::unique_ptr<msg::BaseMessage> response) mutable
             {
                 if (ec)

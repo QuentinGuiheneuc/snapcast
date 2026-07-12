@@ -24,6 +24,7 @@
 #include "json_message.hpp"
 
 // standard headers
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -69,6 +70,51 @@ public:
         std::string scheme;
         /// the param (base64 encoded "<user>:<password>", "<user>:<password>", token, ...)
         std::string param;
+    };
+
+    /// Audio device info
+    struct Device
+    {
+        /// c'tor
+        Device() = default;
+
+        /// c'tor construct from json
+        explicit Device(const json& j)
+        {
+            if (j.contains("name"))
+                name = j["name"];
+            if (j.contains("description"))
+                description = j["description"];
+            if (j.contains("rate"))
+                rate = j["rate"];
+            if (j.contains("bits"))
+                bits = j["bits"];
+            if (j.contains("channels"))
+                channels = j["channels"];
+        }
+
+        /// @return serialized to json
+        json toJson() const
+        {
+            json j;
+            j["name"] = name;
+            j["description"] = description;
+            j["rate"] = rate;
+            j["bits"] = bits;
+            j["channels"] = channels;
+            return j;
+        }
+
+        /// device name
+        std::string name;
+        /// device description
+        std::string description;
+        /// sample rate of the device, 0 if unknown
+        uint32_t rate{0};
+        /// bit depth of the device, 0 if unknown
+        uint16_t bits{0};
+        /// number of channels of the device, 0 if unknown
+        uint16_t channels{0};
     };
 
     /// c'tor
@@ -167,6 +213,20 @@ public:
         if (!msg.contains("Auth"))
             return std::nullopt;
         return Auth{msg["Auth"]};
+    }
+
+    /// Set the audio @p device of the client
+    void setDevice(const Device& device)
+    {
+        msg["Device"] = device.toJson();
+    }
+
+    /// @return the audio device of the client
+    std::optional<Device> getDevice() const
+    {
+        if (!msg.contains("Device"))
+            return std::nullopt;
+        return Device{msg["Device"]};
     }
 };
 

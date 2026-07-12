@@ -243,6 +243,37 @@ struct Snapserver : public Snapcast
 };
 
 
+/// Audio device of a client, as reported by the client
+struct AudioDevice : public JsonConfigItem
+{
+    void fromJson(const json& j) override
+    {
+        name = jGet<std::string>(j, "name", "");
+        description = jGet<std::string>(j, "description", "");
+        rate = jGet<uint32_t>(j, "rate", 0);
+        bits = jGet<uint16_t>(j, "bits", 0);
+        channels = jGet<uint16_t>(j, "channels", 0);
+    }
+
+    json toJson() override
+    {
+        json j;
+        j["name"] = name;
+        j["description"] = description;
+        j["rate"] = rate;
+        j["bits"] = bits;
+        j["channels"] = channels;
+        return j;
+    }
+
+    std::string name;        ///< device name
+    std::string description; ///< device description
+    uint32_t rate{0};        ///< sample rate of the device, 0 if unknown
+    uint16_t bits{0};        ///< bit depth of the device, 0 if unknown
+    uint16_t channels{0};    ///< number of channels of the device, 0 if unknown
+};
+
+
 /// Client config
 struct ClientInfo : public JsonConfigItem
 {
@@ -259,6 +290,8 @@ struct ClientInfo : public JsonConfigItem
         id = jGet<std::string>(j, "id", host.mac);
         snapclient.fromJson(j["snapclient"]);
         config.fromJson(j["config"]);
+        if (j.count("device"))
+            device.fromJson(j["device"]);
         lastSeen.tv_sec = jGet<int32_t>(j["lastSeen"], "sec", 0);
         lastSeen.tv_usec = jGet<int32_t>(j["lastSeen"], "usec", 0);
         connected = jGet<bool>(j, "connected", true);
@@ -271,6 +304,7 @@ struct ClientInfo : public JsonConfigItem
         j["host"] = host.toJson();
         j["snapclient"] = snapclient.toJson();
         j["config"] = config.toJson();
+        j["device"] = device.toJson();
         j["lastSeen"]["sec"] = lastSeen.tv_sec;
         j["lastSeen"]["usec"] = lastSeen.tv_usec;
         j["connected"] = connected;
@@ -281,6 +315,7 @@ struct ClientInfo : public JsonConfigItem
     Host host;             ///< host
     Snapclient snapclient; ///< Snapclient
     ClientConfig config;   ///< Client config
+    AudioDevice device;    ///< Audio device of the client
     timeval lastSeen;      ///< last online
     bool connected{false}; ///< connected to server?
 };
