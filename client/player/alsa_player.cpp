@@ -677,13 +677,15 @@ void AlsaPlayer::worker()
 
 namespace
 {
-/// Probe @p device for its maximum hardware parameters (rate, bits, channels)
-void probeMaxFormat(PcmDevice& device)
+/// Probe @p alsa_device for its maximum hardware parameters and store them in @p device
+/// @return true if the format could be determined
+bool probeMaxFormat(PcmDevice& device, const std::string& alsa_device)
 {
     snd_pcm_t* pcm = nullptr;
-    if (snd_pcm_open(&pcm, device.name.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
-        return;
+    if (snd_pcm_open(&pcm, alsa_device.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
+        return false;
 
+    bool result = false;
     snd_pcm_hw_params_t* params;
     snd_pcm_hw_params_alloca(&params);
     if (snd_pcm_hw_params_any(pcm, params) >= 0)
@@ -711,9 +713,24 @@ void probeMaxFormat(PcmDevice& device)
             device.bits = bits;
             device.channels = static_cast<uint16_t>(channels);
             device.description += " - max sampleformat: " + cpt::to_string(rate) + ":" + cpt::to_string(bits) + ":" + cpt::to_string(channels);
+            result = true;
         }
     }
     snd_pcm_close(pcm);
+    return result;
+}
+
+/// Probe @p device for its maximum hardware parameters (rate, bits, channels).
+/// Wrapper devices ("plughw:...", "sysdefault:...") convert to almost any format,
+/// so probe the underlying "hw:..." device instead.
+void probeMaxFormat(PcmDevice& device)
+{
+    if (probeMaxFormat(device, device.name))
+        return;
+
+    auto pos = device.name.find(':');
+    if ((pos != std::string::npos) && (device.name.compare(0, pos, "hw") != 0))
+        probeMaxFormat(device, "hw" + device.name.substr(pos));
 }
 } // namespace
 
