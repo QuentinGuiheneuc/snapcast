@@ -110,7 +110,36 @@ vector<PcmDevice> PulsePlayer::pcm_list(const std::string& parameter)
         // auto self = static_cast<PulsePlayer*>(userdata);
         // If eol is set to a positive number, you're at the end of the list
         if (eol <= 0)
-            devices.emplace_back(i->index, i->name, i->description);
+        {
+            PcmDevice device(i->index, i->name, i->description);
+            device.rate = i->sample_spec.rate;
+            device.channels = i->sample_spec.channels;
+            switch (i->sample_spec.format)
+            {
+                case PA_SAMPLE_S16LE:
+                case PA_SAMPLE_S16BE:
+                    device.bits = 16;
+                    break;
+                case PA_SAMPLE_S24LE:
+                case PA_SAMPLE_S24BE:
+                case PA_SAMPLE_S24_32LE:
+                case PA_SAMPLE_S24_32BE:
+                    device.bits = 24;
+                    break;
+                case PA_SAMPLE_S32LE:
+                case PA_SAMPLE_S32BE:
+                case PA_SAMPLE_FLOAT32LE:
+                case PA_SAMPLE_FLOAT32BE:
+                    device.bits = 32;
+                    break;
+                default:
+                    device.bits = 0;
+            }
+            if ((device.rate != 0) && (device.channels != 0))
+                device.description +=
+                    " - sampleformat: " + std::to_string(device.rate) + ":" + std::to_string(device.bits) + ":" + std::to_string(device.channels);
+            devices.push_back(std::move(device));
+        }
     }, nullptr);
 
     if (op == nullptr)

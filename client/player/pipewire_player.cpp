@@ -146,8 +146,26 @@ std::vector<PcmDevice> PipeWirePlayer::pcm_list(const std::string& parameter)
 
         if (name && description)
         {
+            PcmDevice device(id, name, description);
+            // The audio format properties are not always set on the node
+            if (const char* channels = spa_dict_lookup(props, PW_KEY_AUDIO_CHANNELS); channels != nullptr)
+                device.channels = static_cast<uint16_t>(atoi(channels));
+            if (const char* rate = spa_dict_lookup(props, PW_KEY_AUDIO_RATE); rate != nullptr)
+                device.rate = static_cast<uint32_t>(atoi(rate));
+            if (const char* format = spa_dict_lookup(props, PW_KEY_AUDIO_FORMAT); format != nullptr)
+            {
+                if (strstr(format, "32") != nullptr)
+                    device.bits = 32;
+                else if (strstr(format, "24") != nullptr)
+                    device.bits = 24;
+                else if (strstr(format, "16") != nullptr)
+                    device.bits = 16;
+            }
+            if ((device.rate != 0) && (device.channels != 0))
+                device.description +=
+                    " - sampleformat: " + std::to_string(device.rate) + ":" + std::to_string(device.bits) + ":" + std::to_string(device.channels);
             // std::lock_guard<std::mutex> lock(g_devices_mutex);
-            g_devices.emplace_back(id, name, description);
+            g_devices.push_back(std::move(device));
             LOG(DEBUG, LOG_TAG) << "Found audio sink: " << name << " (" << description << ")\n";
         }
     };

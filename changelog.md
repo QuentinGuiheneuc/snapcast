@@ -7,7 +7,7 @@
 - Client: Add `--channelmap` option to play a subset of the stream channels, e.g. `--channelmap 6,7` plays stream channels 6 and 7 on a stereo device
 - Server: Add JSON-RPC command `Client.SetChannelMap` and notification `Client.OnChannelMapChanged` to set a client's channel map at runtime; the map is persisted and pushed to the client without reconnect
 - Client: Report the audio device (name, description and sample format, i.e. accepted channels) to the server; shown in the `device` object of `Server.GetStatus`
-- Client: Show the device sample format (`rate:bits:channels`) in `--list` on Windows
+- Client: Show the device sample format (`rate:bits:channels`) in `--list` for the wasapi, alsa, pulse and pipewire backends
 
 ## Version 0.35.0
 
