@@ -675,6 +675,49 @@ void AlsaPlayer::worker()
 
 
 
+namespace
+{
+/// Probe @p device for its maximum hardware parameters (rate, bits, channels)
+void probeMaxFormat(PcmDevice& device)
+{
+    snd_pcm_t* pcm = nullptr;
+    if (snd_pcm_open(&pcm, device.name.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
+        return;
+
+    snd_pcm_hw_params_t* params;
+    snd_pcm_hw_params_alloca(&params);
+    if (snd_pcm_hw_params_any(pcm, params) >= 0)
+    {
+        unsigned int channels = 0;
+        unsigned int rate = 0;
+        snd_pcm_hw_params_get_channels_max(params, &channels);
+        snd_pcm_hw_params_get_rate_max(params, &rate, nullptr);
+
+        snd_pcm_format_mask_t* mask;
+        snd_pcm_format_mask_alloca(&mask);
+        snd_pcm_hw_params_get_format_mask(params, mask);
+        uint16_t bits = 0;
+        if (snd_pcm_format_mask_test(mask, SND_PCM_FORMAT_S32_LE))
+            bits = 32;
+        else if (snd_pcm_format_mask_test(mask, SND_PCM_FORMAT_S24_LE))
+            bits = 24;
+        else if (snd_pcm_format_mask_test(mask, SND_PCM_FORMAT_S16_LE))
+            bits = 16;
+
+        // "plug" devices convert to almost anything and report absurd maxima - treat them as unknown
+        if ((channels > 0) && (channels <= 64))
+        {
+            device.rate = rate;
+            device.bits = bits;
+            device.channels = static_cast<uint16_t>(channels);
+            device.description += " - max sampleformat: " + cpt::to_string(rate) + ":" + cpt::to_string(bits) + ":" + cpt::to_string(channels);
+        }
+    }
+    snd_pcm_close(pcm);
+}
+} // namespace
+
+
 vector<PcmDevice> AlsaPlayer::pcm_list()
 {
     void **hints, **n;
@@ -703,6 +746,11 @@ vector<PcmDevice> AlsaPlayer::pcm_list()
             pcmDevice.description = descr;
         }
         pcmDevice.idx = idx++;
+        // reset the probed format, "pcmDevice" is reused over the loop iterations
+        pcmDevice.rate = 0;
+        pcmDevice.bits = 0;
+        pcmDevice.channels = 0;
+        probeMaxFormat(pcmDevice);
         result.push_back(pcmDevice);
 
     __end:
