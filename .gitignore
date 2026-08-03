@@ -35,6 +35,7 @@ GPATH
 GRTAGS
 GTAGS
 build
+build-win
 bin
 android/.idea
 android/Snapcast/release
