@@ -40,6 +40,11 @@ bin
 android/.idea
 android/Snapcast/release
 
+# local build scripts
+build.sh
+build.ps1
+release
+
 # debian packages
 debian/.debhelper
 debian/snapclient

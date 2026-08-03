@@ -1,24 +1,5 @@
 # Build Snapcast
 
-## Build scripts
-
-The repository ships two scripts that do all of the steps below for you:
-
-```sh
-./build.sh --deps          # Linux, incl. Raspberry Pi: install dependencies, build server and client
-./build.sh --client        # build the client only, e.g. on a Raspberry Pi
-./build.sh --help          # all options (--pulse, --pipewire, --install, --clean, -j, ...)
-```
-
-```powershell
-.\build.ps1                # Windows: set up vcpkg and the dependencies, build the client
-Get-Help .\build.ps1 -Full # all options (-Ssl, -Clean, -Force, ...)
-```
-
-`build.sh` picks the number of parallel compile jobs from the number of CPUs and the available memory, so the compiler doesn't get killed on low memory devices. After a `git pull`, `cmake --build build -j$(nproc)` is enough to rebuild.
-
-The rest of this document describes the manual steps.
-
 ## Clone the Snapcast repository
 
 To do this, you need git.  
