@@ -694,6 +694,9 @@ bool probeMaxFormat(PcmDevice& device, const std::string& alsa_device, int mode 
         unsigned int channels = 0;
         unsigned int rate = 0;
         snd_pcm_hw_params_get_channels_max(params, &channels);
+        // the maxima are independent, a device can offer its max rate only with fewer channels: pin the
+        // channel count, so the rate and format below are the ones achievable with it
+        snd_pcm_hw_params_set_channels(pcm, params, channels);
         snd_pcm_hw_params_get_rate_max(params, &rate, nullptr);
 
         snd_pcm_format_mask_t* mask;
