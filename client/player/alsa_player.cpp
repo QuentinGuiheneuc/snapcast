@@ -678,11 +678,12 @@ void AlsaPlayer::worker()
 namespace
 {
 /// Probe @p alsa_device for its maximum hardware parameters and store them in @p device
+/// @param mode extra snd_pcm_open mode flags, e.g. SND_PCM_NO_AUTO_CHANNELS
 /// @return true if the format could be determined
-bool probeMaxFormat(PcmDevice& device, const std::string& alsa_device)
+bool probeMaxFormat(PcmDevice& device, const std::string& alsa_device, int mode = 0)
 {
     snd_pcm_t* pcm = nullptr;
-    if (snd_pcm_open(&pcm, alsa_device.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
+    if (snd_pcm_open(&pcm, alsa_device.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK | mode) < 0)
         return false;
 
     bool result = false;
@@ -723,14 +724,19 @@ bool probeMaxFormat(PcmDevice& device, const std::string& alsa_device)
 /// Probe @p device for its maximum hardware parameters (rate, bits, channels).
 /// Wrapper devices ("plughw:...", "sysdefault:...") convert to almost any format,
 /// so probe the underlying "hw:..." device instead.
+/// A "plug" defined in asound.conf (over a dmix, a route, a multi...) has no "hw:" to fall back
+/// on: probe it once more without its automatic conversions, it then reports what the chain
+/// beneath it really takes - e.g. the channels and rate of a shared dmix.
 void probeMaxFormat(PcmDevice& device)
 {
     if (probeMaxFormat(device, device.name))
         return;
 
     auto pos = device.name.find(':');
-    if ((pos != std::string::npos) && (device.name.compare(0, pos, "hw") != 0))
-        probeMaxFormat(device, "hw" + device.name.substr(pos));
+    if ((pos != std::string::npos) && (device.name.compare(0, pos, "hw") != 0) && probeMaxFormat(device, "hw" + device.name.substr(pos)))
+        return;
+
+    probeMaxFormat(device, device.name, SND_PCM_NO_AUTO_RESAMPLE | SND_PCM_NO_AUTO_CHANNELS | SND_PCM_NO_AUTO_FORMAT);
 }
 } // namespace
 
